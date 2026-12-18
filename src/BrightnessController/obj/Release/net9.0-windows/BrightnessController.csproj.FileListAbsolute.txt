@@ -1,0 +1,14 @@
+D:\Code\Brightness Controller\src\BrightnessController\bin\Release\net9.0-windows\BrightnessController.exe
+D:\Code\Brightness Controller\src\BrightnessController\bin\Release\net9.0-windows\BrightnessController.deps.json
+D:\Code\Brightness Controller\src\BrightnessController\bin\Release\net9.0-windows\BrightnessController.runtimeconfig.json
+D:\Code\Brightness Controller\src\BrightnessController\bin\Release\net9.0-windows\BrightnessController.dll
+D:\Code\Brightness Controller\src\BrightnessController\bin\Release\net9.0-windows\BrightnessController.pdb
+D:\Code\Brightness Controller\src\BrightnessController\obj\Release\net9.0-windows\BrightnessController.GeneratedMSBuildEditorConfig.editorconfig
+D:\Code\Brightness Controller\src\BrightnessController\obj\Release\net9.0-windows\BrightnessController.AssemblyInfoInputs.cache
+D:\Code\Brightness Controller\src\BrightnessController\obj\Release\net9.0-windows\BrightnessController.AssemblyInfo.cs
+D:\Code\Brightness Controller\src\BrightnessController\obj\Release\net9.0-windows\BrightnessController.csproj.CoreCompileInputs.cache
+D:\Code\Brightness Controller\src\BrightnessController\obj\Release\net9.0-windows\BrightnessController.dll
+D:\Code\Brightness Controller\src\BrightnessController\obj\Release\net9.0-windows\refint\BrightnessController.dll
+D:\Code\Brightness Controller\src\BrightnessController\obj\Release\net9.0-windows\BrightnessController.pdb
+D:\Code\Brightness Controller\src\BrightnessController\obj\Release\net9.0-windows\BrightnessController.genruntimeconfig.cache
+D:\Code\Brightness Controller\src\BrightnessController\obj\Release\net9.0-windows\ref\BrightnessController.dll

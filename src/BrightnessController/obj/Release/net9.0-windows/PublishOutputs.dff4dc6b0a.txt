@@ -1,0 +1,5 @@
+D:\Code\Brightness Controller\dist\BrightnessController.exe
+D:\Code\Brightness Controller\dist\BrightnessController.dll
+D:\Code\Brightness Controller\dist\BrightnessController.deps.json
+D:\Code\Brightness Controller\dist\BrightnessController.runtimeconfig.json
+D:\Code\Brightness Controller\dist\BrightnessController.pdb

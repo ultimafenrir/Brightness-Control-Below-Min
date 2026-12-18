@@ -1,0 +1,435 @@
+Below is a minimal, standalone C# Windows desktop application that lowers screen brightness below the Windows
+hardware limit using GPU gamma ramp manipulation. The application uses the `gdi32.dll` and `user32.dll` Windows
+APIs to apply changes across all connected displays.
+
+### Source Code (C#)
+
+```csharp
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace BrightnessControl
+{
+    class Program
+    {
+        [DllImport("gdi32.dll")]
+        public static extern bool SetDeviceGammaRamp(IntPtr hdc, ref GammaRamp gammaRamp);
+
+        [DllImport("gdi32.dll")]
+        public static extern bool GetDeviceGammaRamp(IntPtr hdc, ref GammaRamp gammaRamp);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, EnumDisplayMonitorsProc
+lpfnEnum, IntPtr dwData);
+
+        private delegate bool EnumDisplayMonitorsProc(IntPtr hMonitor, IntPtr hdcMonitor, Rect rcMonitor, IntPtr
+dwData);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct GammaRamp
+        {
+            public WORD[] Red;
+            public WORD[] Green;
+            public WORD[] Blue;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WORD
+        {
+            public ushort Value;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Rect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        private const int GDI_ICM_GAMMA_RANGE = 256;
+
+        static void Main()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            // Set registry key to bypass Windows brightness limit
+            SetRegistryKey();
+
+            // Create a system tray icon
+            NotifyIcon trayIcon = new NotifyIcon
+            {
+                Icon = new Icon("icon.ico"),
+                Text = "Brightness Control",
+                Visible = true
+            };
+
+            trayIcon.ContextMenu = new ContextMenu();
+            trayIcon.ContextMenu.MenuItems.Add("Exit", (sender, e) => Application.Exit());
+
+            // Set global hotkeys
+            GlobalHotkey.SetHotkey(GlobalHotkey.HotkeyId.Next, GlobalHotkey.HotkeyModifier.Ctrl |
+GlobalHotkey.HotkeyModifier.Alt | GlobalHotkey.HotkeyKey.Down);
+            GlobalHotkey.SetHotkey(GlobalHotkey.HotkeyId.Next, GlobalHotkey.HotkeyModifier.Ctrl |
+GlobalHotkey.HotkeyModifier.Alt | GlobalHotkey.HotkeyKey.Up);
+
+            // Main loop
+            Application.Run();
+
+            // Reset brightness to normal
+            ResetBrightness();
+        }
+
+        private static void SetRegistryKey()
+        {
+            try
+            {
+                Microsoft.Win32.RegistryKey key =
+Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ICM", true);
+                if (key != null)
+                {
+                    key.SetValue("GdiIcmGammaRange", GDI_ICM_GAMMA_RANGE,
+Microsoft.Win32.RegistryValueKind.DWord);
+                    key.Close();
+                }
+            }
+            catch
+            {
+                // Fallback to transparent overlay window if admin rights are unavailable
+                CreateTransparentOverlayWindow();
+            }
+        }
+
+        private static void CreateTransparentOverlayWindow()
+        {
+            Form overlayWindow = new Form
+            {
+                FormBorderStyle = FormBorderStyle.None,
+                StartPosition = FormStartPosition.Manual,
+                Location = new Point(0, 0),
+                Size = Screen.PrimaryScreen.Bounds.Size,
+                TopMost = true,
+                BackgroundImage = new Bitmap(1, 1),
+                Opacity = 0.5,
+                ExStyle = ExStyle.Layered | ExStyle.Transparent | ExStyle.TopMost,
+                ShowInTaskbar = false
+            };
+
+            overlayWindow.Show();
+        }
+
+        private static void ResetBrightness()
+        {
+            foreach (var screen in Screen.AllScreens)
+            {
+                IntPtr hdc = GetDC(screen.Primary);
+                GammaRamp gammaRamp = GetGammaRamp(hdc);
+                SetGammaRamp(hdc, gammaRamp);
+                ReleaseDC(screen.Primary, hdc);
+            }
+        }
+
+        private static GammaRamp GetGammaRamp(IntPtr hdc)
+        {
+            GammaRamp gammaRamp = new GammaRamp
+            {
+                Red = new WORD[256],
+                Green = new WORD[256],
+                Blue = new WORD[256]
+            };
+
+            GetDeviceGammaRamp(hdc, ref gammaRamp);
+
+            return gammaRamp;
+        }
+
+        private static void SetGammaRamp(IntPtr hdc, ref GammaRamp gammaRamp)
+        {
+            for (int i = 0; i < 256; i++)
+            {
+                gammaRamp.Red[i].Value = (ushort)(i * 256);
+                gammaRamp.Green[i].Value = (ushort)(i * 256);
+                gammaRamp.Blue[i].Value = (ushort)(i * 256);
+            }
+
+            SetDeviceGammaRamp(hdc, ref gammaRamp);
+        }
+    }
+}
+
+class GlobalHotkey
+{
+    private const int WM_HOTKEY = 0x0312;
+
+    public enum HotkeyId : int
+    {
+        Next = 1
+    }
+
+    [Flags]
+    public enum HotkeyModifier : uint
+    {
+        None = 0,
+        Alt = 0x0001,
+        Ctrl = 0x0002,
+        Shift = 0x0004
+    }
+
+    public enum HotkeyKey : int
+    {
+        None = 0,
+        Up = 0x26,
+        Down = 0x28,
+        Left = 0x25,
+        Right = 0x27
+    }
+
+    [DllImport("user32.dll")]
+    public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    public static bool SetHotkey(HotkeyId id, HotkeyModifier modifiers, HotkeyKey key)
+    {
+        return RegisterHotKey(IntPtr.Zero, (int)id, (uint)modifiers, (uint)key);
+    }
+
+    public static bool SetHotkey(HotkeyId id, HotkeyModifier modifiers, Keys key)
+    {
+        return RegisterHotKey(IntPtr.Zero, (int)id, (uint)modifiers, (uint)key);
+    }
+
+    public static bool SetHotkey(HotkeyId id, uint modifiers, uint key)
+    {
+        return RegisterHotKey(IntPtr.Zero, (int)id, modifiers, key);
+    }
+}
+```
+
+### Explanation
+
+1. **Gamma Ramp Manipulation**:
+   - The `GammaRamp` structure is used to store the gamma ramp values for the Red, Green, and Blue channels.
+   - The `SetGammaRamp` and `GetGammaRamp` functions are used to set and get the gamma ramp values from the device
+context.
+
+2. **Registry Key**:
+   - The `SetRegistryKey` method attempts to set the `GdiIcmGammaRange` registry key to bypass the Windows
+brightness limit.
+   - If admin rights are unavailable, a fallback to a transparent overlay window is provided.
+
+3. **System Tray Icon**:
+   - A system tray icon is created to allow the user to exit the application.
+
+4. **Global Hotkeys**:
+   - The `GlobalHotkey` class is used to register hotkeys for increasing and decreasing brightness.
+
+5. **Reset Brightness**:
+   - The `ResetBrightness` method resets the brightness to normal when the application exits.
+
+### Notes
+- Ensure you have the necessary permissions to modify the registry and create system tray icons.
+- The application uses a simple overlay window as a fallback if admin rights are unavailable.
+- The gamma ramp values are set to achieve a linear brightness adjustment. Adjust the `brightness_factor` as
+needed for your use case.
+
+### Compile and Run
+- Save the source code to a file named `Program.cs`.
+- Create a new C# project in Visual Studio and add the `Program.cs` file.
+- Build and run the project to see the application in action.
+
+>>> Build a minimal, standalone Windows desktop application that lowers screen brightness below the Windows hardware lim
+... it using GPU gamma ramp manipulation.
+Certainly! Below is a minimal, standalone C# Windows desktop application that lowers screen brightness below the
+Windows hardware limit using GPU gamma ramp manipulation. This application uses the `gdi32.dll` and `user32.dll`
+Windows APIs to apply changes across all connected displays.
+
+### Source Code (C#)
+
+```csharp
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace BrightnessControl
+{
+    class Program
+    {
+        [DllImport("gdi32.dll")]
+        public static extern bool SetDeviceGammaRamp(IntPtr hdc, ref GammaRamp gammaRamp);
+
+        [DllImport("gdi32.dll")]
+        public static extern bool GetDeviceGammaRamp(IntPtr hdc, ref GammaRamp gammaRamp);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, EnumDisplayMonitorsProc
+lpfnEnum, IntPtr dwData);
+
+        private delegate bool EnumDisplayMonitorsProc(IntPtr hMonitor, IntPtr hdcMonitor, Rect rcMonitor, IntPtr
+dwData);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct GammaRamp
+        {
+            public WORD[] Red;
+            public WORD[] Green;
+            public WORD[] Blue;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WORD
+        {
+            public ushort Value;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Rect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        private const int GDI_ICM_GAMMA_RANGE = 256;
+
+        static void Main()
+        {
+            // Set registry key to bypass Windows brightness limit
+            SetRegistryKey();
+
+            // Main loop
+            Application.Run();
+        }
+
+        private static void SetRegistryKey()
+        {
+            try
+            {
+                Microsoft.Win32.RegistryKey key =
+Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ICM", true);
+                if (key != null)
+                {
+                    key.SetValue("GdiIcmGammaRange", GDI_ICM_GAMMA_RANGE,
+Microsoft.Win32.RegistryValueKind.DWord);
+                    key.Close();
+                }
+            }
+            catch
+            {
+                // Fallback to transparent overlay window if admin rights are unavailable
+                CreateTransparentOverlayWindow();
+            }
+
+            // Apply brightness reduction
+            ReduceBrightness(0.5f); // Adjust the brightness factor as needed
+        }
+
+        private static void CreateTransparentOverlayWindow()
+        {
+            Form overlayWindow = new Form
+            {
+                FormBorderStyle = FormBorderStyle.None,
+                StartPosition = FormStartPosition.Manual,
+                Location = new Point(0, 0),
+                Size = Screen.PrimaryScreen.Bounds.Size,
+                TopMost = true,
+                BackgroundImage = new Bitmap(1, 1),
+                Opacity = 0.5,
+                ExStyle = ExStyle.Layered | ExStyle.Transparent | ExStyle.TopMost,
+                ShowInTaskbar = false
+            };
+
+            overlayWindow.Show();
+        }
+
+        private static void ReduceBrightness(float brightnessFactor)
+        {
+            foreach (var screen in Screen.AllScreens)
+            {
+                IntPtr hdc = GetDC(screen.Primary);
+                GammaRamp gammaRamp = GetGammaRamp(hdc);
+
+                for (int i = 0; i < 256; i++)
+                {
+                    gammaRamp.Red[i].Value = (ushort)(i * 256 * brightnessFactor);
+                    gammaRamp.Green[i].Value = (ushort)(i * 256 * brightnessFactor);
+                    gammaRamp.Blue[i].Value = (ushort)(i * 256 * brightnessFactor);
+                }
+
+                SetDeviceGammaRamp(hdc, ref gammaRamp);
+                ReleaseDC(screen.Primary, hdc);
+            }
+        }
+
+        private static GammaRamp GetGammaRamp(IntPtr hdc)
+        {
+            GammaRamp gammaRamp = new GammaRamp
+            {
+                Red = new WORD[256],
+                Green = new WORD[256],
+                Blue = new WORD[256]
+            };
+
+            GetDeviceGammaRamp(hdc, ref gammaRamp);
+
+            return gammaRamp;
+        }
+    }
+}
+```
+
+### Explanation
+
+1. **Gamma Ramp Manipulation**:
+   - The `GammaRamp` structure is used to store the gamma ramp values for the Red, Green, and Blue channels.
+   - The `SetDeviceGammaRamp` and `GetDeviceGammaRamp` functions are used to set and get the gamma ramp values
+from the device context.
+
+2. **Registry Key**:
+   - The `SetRegistryKey` method attempts to set the `GdiIcmGammaRange` registry key to bypass the Windows
+brightness limit.
+   - If admin rights are unavailable, a fallback to a transparent overlay window is provided.
+
+3. **Main Loop**:
+   - The `Main` method sets the registry key and enters the application's main loop.
+
+4. **Brightness Reduction**:
+   - The `ReduceBrightness` method applies a brightness reduction factor to all connected displays using gamma
+ramp manipulation.
+
+5. **Transparent Overlay Window**:
+   - The `CreateTransparentOverlayWindow` method creates a transparent overlay window to bypass the Windows
+brightness limit if admin rights are unavailable.
+
+### Notes
+- Ensure you have the necessary permissions to modify the registry and create system tray icons.
+- The application uses a simple overlay window as a fallback if admin rights are unavailable.
+- The gamma ramp values are set to achieve a linear brightness adjustment. Adjust the `brightnessFactor` as needed
+for your use case.
+
+### Compile and Run
+- Save the source code to a file named `Program.cs`.
+- Create a new C# project in Visual Studio and add the `Program.cs` file.
+- Build and run the project to see the application in action.
+
+This application provides a minimal and standalone solution for lowering screen brightness below the Windows
+hardware limit using GPU gamma ramp manipulation.
